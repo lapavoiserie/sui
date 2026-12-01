@@ -1743,18 +1743,44 @@ private let _suiPumpRequesterInstalled: Void = {
     viewnode_set_pump_requester(_suiRequestPump)
 }()
 
+/// The app's one periodic visit to Haxe: drains the WS queue and lets timers
+/// that come due with nothing queued fire (`haxe.Timer`, a stream's poll).
+///
+/// Process-wide, not owned by a view. It used to be the Primary window's
+/// `onReceive`, so closing that window stopped Haxe's clock -- harmless while
+/// the window was the whole app, wrong once a scene outlives it (a menu bar
+/// extra, a Settings pane left open). Any root view starts it; the first one
+/// wins. A structural change found here posts the same reload notification as
+/// every other rebuild, so every root -- not only the Primary -- redraws.
+private let _suiPollTimerInstalled: Void = {
+    let timer = Timer(timeInterval: 0.1, repeats: true) { _ in
+        if viewnode_poll() != 0 {
+            NotificationCenter.default.post(name: .viewTreeDidReload, object: _suiPollReload)
+        }
+    }
+    RunLoop.main.add(timer, forMode: .common)
+}()
+
+/// Marks a reload that the periodic poll found, so the Primary can keep its
+/// spring for it (a card moving lanes) while other reloads use the default.
+private let _suiPollReload = NSObject()
+
+/// Everything a root needs live, whichever root SwiftUI builds first: boot,
+/// the state observer, the pump requester, the periodic poll.
+private let _suiLive: Void = {
+    _ = _suiRuntimeBooted
+    viewnode_observe_state(_suiStateDidChange)
+    _ = _suiPumpRequesterInstalled
+    _ = _suiPollTimerInstalled
+}()
+
 struct HotReloadRootView: View {
     @State private var reloadCount = 0
 
-    // Pump the app's poll delegate on the main thread (drains the WS queue).
-    private let pollTimer = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
-
     // Boot the runtime before the first body evaluation reads the view tree,
-    // then listen for the app's own state writes.
+    // then listen for the app's own state writes and start the poll.
     init() {
-        _ = _suiRuntimeBooted
-        viewnode_observe_state(_suiStateDidChange)
-        _ = _suiPumpRequesterInstalled
+        _ = _suiLive
     }
 
     var body: some View {
@@ -1771,14 +1797,15 @@ struct HotReloadRootView: View {
             // the node meant a new tree replaced the whole hierarchy.
             .id("sui-root")
             .tint(accent)
-            .onReceive(pollTimer) { _ in
+            .onReceive(NotificationCenter.default.publisher(for: .viewTreeDidReload)) { note in
                 // Animate tree updates: with stable node identities, SwiftUI
                 // interpolates layout changes (a card moving lanes, a list
                 // reordering) instead of snapping.
-                if viewnode_poll() != 0 { withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { reloadCount += 1 } }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .viewTreeDidReload)) { _ in
-                withAnimation { reloadCount += 1 }
+                if (note.object as AnyObject?) === _suiPollReload {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { reloadCount += 1 }
+                } else {
+                    withAnimation { reloadCount += 1 }
+                }
             }
             .onAppear { _suiDumpFrameSoon() }
     }
@@ -1788,9 +1815,9 @@ struct HotReloadRootView: View {
 /// `Settings` scene draws a `@:surface(Preferences)` declaration through this,
 /// live, as a second root.
 ///
-/// No poll timer here, deliberately: the Primary's HotReloadRootView owns the
-/// 100 ms poll, and a second timer would pump Haxe's event loop twice per
-/// tick. Every root rebuilds together on a structural write (they share the
+/// No poll timer of its own, deliberately: the 100 ms poll is process-wide
+/// (`_suiPollTimerInstalled`), and a second timer would pump Haxe's event
+/// loop twice per tick. Every root rebuilds together on a structural write (they share the
 /// app's one lifetime pass), so riding the same tree-reload notification is
 /// not a shortcut — it is the actual contract.
 ///
@@ -1806,9 +1833,12 @@ struct DynamicSurfaceView: View {
     /// asking the bridge on an unbooted hxcpp is a segfault before the first
     /// line of output. Paid for at launch on the first app that declared
     /// Commands: the crash predates main-window construction entirely.
+    ///
+    /// And live, not only booted: a menu bar extra can be the app's only
+    /// open scene, so it starts the state observer and the poll itself.
     init(surfaceId: String) {
         self.surfaceId = surfaceId
-        _ = _suiRuntimeBooted
+        _ = _suiLive
     }
 
     var body: some View {
