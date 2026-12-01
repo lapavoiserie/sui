@@ -1344,8 +1344,13 @@ class Build {
         var pk = platformKey(platform);
         var dt = deploymentTarget(platform);
 
+        // A Mac app is signed with the team too when sui.json names one: an
+        // ad-hoc signature changes with every build, and macOS ties privacy
+        // grants (Accessibility, post-event, …) to the signature — with an
+        // ad-hoc one the grant is lost at each rebuild, and some prompts are
+        // never shown at all ("notEntitled").
         var signing = "";
-        if (forDevice && config.teamId != null) {
+        if (config.teamId != null && (forDevice || platform == "macos")) {
             signing = '      CODE_SIGN_IDENTITY: "Apple Development"
       DEVELOPMENT_TEAM: "${config.teamId}"
       CODE_SIGN_STYLE: Automatic
