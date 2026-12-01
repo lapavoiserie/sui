@@ -26,4 +26,6 @@ haxe -cp src -cp tests -lib rui -lib nui --interp -main HandleCheck || exit 1
 # With the mui chain: the declarations reach the bridge through the hooks
 # sui.mui.App installs, and what must NOT map (Glance) is pinned too.
 haxe -cp src -cp tests -lib rui -lib nui -lib mui -D mui_backend=sui \
+	--macro 'mui.macros.ExtensionRoles.register("MenuBar", ["sui"], "test")' \
+	--macro 'mui.macros.ExtensionRoles.register("Tile", ["wui"], "test")' \
 	--macro 'mui.macros.Bind.all()' --interp -main MuiRootsCheck

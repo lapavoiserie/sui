@@ -133,3 +133,34 @@ flowchart LR
 - `@:swiftView` classes don't generate Swift structs &mdash; they reference yours
 - SPM packages are resolved at build time by Xcode
 - Custom Swift code has full access to SwiftUI, SPM packages, and generated app code
+
+## Roles a library hosts
+
+A library can add a surface role (`mui.macros.ExtensionRoles`) and host it on
+sui with a SwiftUI scene of its own (`sui.macros.ExtensionScenes`). Both go in
+the library's `extraParams.hxml`:
+
+```
+--macro mui.macros.ExtensionRoles.register("MenuBar", ["sui"], "my-lib")
+--macro sui.macros.ExtensionScenes.register("MenuBar", "MyMenuBarScene(surfaceId: \"{{id}}\", title: \"{{title}}\")", ["mylib/sui/MyMenuBarScene.swift"])
+```
+
+Every `@:surface(MenuBar)` declaration is mounted as a live root, and the
+scene expression is emitted into the generated `App.body` once per
+declaration (`{{id}}` is the surface id, `{{title}}` the app name). The Swift
+files are resolved on the class path and copied beside the generated Swift.
+The scene usually wraps `DynamicSurfaceView(surfaceId:)`.
+
+## Info.plist keys
+
+`sui.json` can carry Info.plist keys an app needs, such as a usage
+description or `LSUIElement` for an app that lives in the menu bar only:
+
+```json
+"infoPlist": {
+    "NSBluetoothAlwaysUsageDescription": "Talks to your earbuds.",
+    "LSUIElement": "YES"
+}
+```
+
+They are generated through Xcode's `INFOPLIST_KEY_` build settings.

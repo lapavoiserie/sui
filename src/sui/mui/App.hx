@@ -94,6 +94,12 @@ class App extends sui.App {
         for (window in mui.surface.SurfaceDecl.SurfaceDeclTools.treesOf(declared,
                 mui.surface.SurfaceRole.Auxiliary))
             out.push({id: window.id, content: window.content});
+        // Roles a library hosts here (sui.macros.ExtensionScenes): every
+        // declaration is a live root, and the library's scene renders it by id.
+        for (role in sui.macros.ExtensionScenes.hostedRoles())
+            for (tree in mui.surface.SurfaceDecl.SurfaceDeclTools.treesOf(declared,
+                    mui.surface.SurfaceRole.Extension(role)))
+                out.push({id: tree.id, content: tree.content});
         return out;
     }
 

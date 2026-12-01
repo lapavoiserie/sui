@@ -34,6 +34,10 @@ class MuiRootsCheck {
 		ok(ViewNodeBridge.getRootFor("gauges") != null, "…and so does the second one (cardinality Many)");
 		ok(ViewNodeBridge.getRootFor("glance") == null,
 			"a Glance declaration does NOT mount — the snapshot corner stays unmapped");
+		ok(ViewNodeBridge.getRootFor("status") != null,
+			"a library's role hosted on sui mounts (run_dynamic.sh registers MenuBar for sui)");
+		ok(ViewNodeBridge.getRootFor("tile") == null,
+			"a library's role hosted elsewhere does NOT mount (Tile is registered for wui only)");
 
 		if (failures == 0) {
 			Sys.println("");
@@ -60,4 +64,10 @@ private class MuiRootsApp extends mui.App {
 
 	@:surface(Glance)
 	function glance():mui.View return new sui.View();
+
+	@:surface(MenuBar, "status")
+	function menu():mui.View return new sui.View();
+
+	@:surface(Tile, optional)
+	function tile():mui.View return new sui.View();
 }

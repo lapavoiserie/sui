@@ -224,6 +224,41 @@ class SwiftGenerator {
         return ids;
     }
 
+    /**
+        Every declaration's id for one role, by the role's name as written in
+        `@:surface(…)` — the walk `auxiliarySurfaceIds` does, for any role. The
+        id is the method name unless a string argument pins it, wherever that
+        argument sits (`@:surface(MenuBar, "status", optional)`).
+    **/
+    static function surfaceIdsFor(cls:haxe.macro.Type.ClassType, role:String):Array<String> {
+        var ids:Array<String> = [];
+        var seen = new Map<String, Bool>();
+        var at = cls;
+        while (at != null) {
+            for (field in at.fields.get()) {
+                if (!field.meta.has(":surface")) continue;
+                for (m in field.meta.extract(":surface")) {
+                    if (m.params == null || m.params.length == 0) continue;
+                    switch (m.params[0].expr) {
+                        case EConst(CIdent(name)) if (name == role):
+                            var id = field.name;
+                            for (i in 1...m.params.length) switch (m.params[i].expr) {
+                                case EConst(CString(s, _)): id = s;
+                                case _:
+                            }
+                            if (!seen.exists(id)) {
+                                seen.set(id, true);
+                                ids.push(id);
+                            }
+                        case _:
+                    }
+                }
+            }
+            at = at.superClass == null ? null : at.superClass.t.get();
+        }
+        return ids;
+    }
+
     static function isValidStateType(type:haxe.macro.Type):Bool {
         switch (type) {
             case TAbstract(absRef, _):
@@ -402,6 +437,8 @@ class SwiftGenerator {
             if (preferencesSurfaceId(cls) != null) dropped.push("Preferences");
             if (declaresCommandsSurface(cls)) dropped.push("Commands");
             if (auxiliarySurfaceIds(cls).length > 0) dropped.push("Auxiliary");
+            for (role in sui.macros.ExtensionScenes.roles())
+                if (surfaceIdsFor(cls, role).length > 0) dropped.push(role);
             if (dropped.length > 0) {
                 Context.error('[SUI] the static SwiftUI path hosts no surface, so this application\'s '
                     + '${dropped.join(", ")} declaration(s) would be silently dropped.\n'
@@ -507,6 +544,13 @@ class SwiftGenerator {
             appSwift.add('            DynamicSurfaceView(surfaceId: "${esc(auxId)}")\n');
             appSwift.add("        }\n");
             appSwift.add("        #endif\n");
+        }
+        // Roles a library hosts here: its scene, once per declaration, and
+        // its Swift beside ours. See sui.macros.ExtensionScenes.
+        if (dynamicMode) {
+            for (role in sui.macros.ExtensionScenes.roles())
+                for (id in surfaceIdsFor(cls, role))
+                    appSwift.add("        " + sui.macros.ExtensionScenes.sceneFor(role, esc(id), esc(appName)) + "\n");
         }
         appSwift.add("    }\n");
         appSwift.add("}\n");
@@ -637,6 +681,7 @@ class SwiftGenerator {
         // 8. Write files
         ensureDir(outputDir);
         sys.io.File.saveContent('$outputDir/App.swift', appSwift.toString());
+        if (dynamicMode) sui.macros.ExtensionScenes.copySources(outputDir);
 
         var contentWithModels = new StringBuf();
         contentWithModels.add(viewSwift.toString());

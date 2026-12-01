@@ -859,6 +859,12 @@ class Build {
                 var fw:Array<Dynamic> = json.frameworks;
                 for (f in fw) frameworks.push(Std.string(f));
             }
+            var infoPlist:Null<haxe.DynamicAccess<String>> = null;
+            if (json.infoPlist != null) {
+                infoPlist = {};
+                var raw:haxe.DynamicAccess<Dynamic> = json.infoPlist;
+                for (key in raw.keys()) infoPlist.set(key, Std.string(raw.get(key)));
+            }
             return {
                 appName: json.appName,
                 bundleIdentifier: json.bundleIdentifier,
@@ -866,6 +872,7 @@ class Build {
                 teamId: json.teamId,
                 swiftPackages: packages,
                 frameworks: frameworks,
+                infoPlist: infoPlist,
             };
         }
 
@@ -1380,6 +1387,10 @@ class Build {
 ';
         }
 
+        if (config.infoPlist != null)
+            for (key in config.infoPlist.keys())
+                networking += '      INFOPLIST_KEY_$key: "' + StringTools.replace(config.infoPlist.get(key), '"', '\\"') + '"\n';
+
         // A folder reference, not a group: the directory arrives in the bundle
         // as `assets`, names and subdirectories intact, which is what an
         // `asset:path` names.
@@ -1484,6 +1495,10 @@ typedef ProjectConfig = {
     /** System frameworks the app links (e.g. ["AVKit"]) — declared per-app in
         sui.json, not baked into the framework. */
     ?frameworks:Array<String>,
+    /** Info.plist keys the app needs (a usage description, LSUIElement),
+        declared in sui.json as `"infoPlist": {"Key": "value"}` and generated
+        through Xcode's `INFOPLIST_KEY_` settings. */
+    ?infoPlist:haxe.DynamicAccess<String>,
 }
 
 typedef SwiftPackage = {
